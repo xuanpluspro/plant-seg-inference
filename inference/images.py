@@ -77,7 +77,7 @@ def overlay_image(image, labels, alpha=.4):
         raise ValueError('Mask shape or overlay alpha invalid')
     palette = np.array([[(37*i) % 256, (97*i+158) % 256, (173*i+83) % 256]
                         for i in range(256)], dtype=np.uint8)
-    palette[1] = [0, 255, 0]
+    palette[1] = [255, 0, 0]  # Translucent red for vegetation foreground.
     active = labels > 0
     pixels[active] = np.round(pixels[active].astype(np.float32) * (1-alpha)
                               + palette[labels[active]].astype(np.float32) * alpha).astype(np.uint8)
