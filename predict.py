@@ -81,6 +81,8 @@ def main(args):
                   save_mask=args.save_mask, save_probabilities=args.save_probabilities,
                   largest_component=args.largest_component, connectivity=args.connectivity,
                   upstream=json.loads((Path(__file__).parent/'UPSTREAM.json').read_text())['commit'])
+    if color_classifier is None:
+        config['overlay_palette'] = 'red-foreground-v1'
     if color_classifier is not None:
         config['color'] = dict(schema='xgboostcolor-14d-v1',
             model_sha256=sha256_file(args.color_model), green_label=args.color_green_label,
