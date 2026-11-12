@@ -75,7 +75,7 @@ python -u predict.py --weights weights/best_inference.pth --input data/ck1 \
 
 默认按类别 argmax，背景为 0；二分类可显式加 `--threshold 0.5`，规则为前景概率严格大于阈值。多分类使用固定调色板，类别 1 为绿色。
 
-可选 `--save-mask` 输出 extras/ 下 PNG（二分类 0/255，多分类索引）；`--save-probabilities` 输出 C×H×W float32 NPY。默认两者关闭。滑窗与整图上下文、GroupNorm 统计不同，不能保证数值或掩膜一致。
+可选 `--save-mask` 输出 `masks/*_mask.png`（二分类 0/255，多分类索引）；`--save-probabilities` 输出 C×H×W float32 NPY。默认两者关闭。滑窗与整图上下文、GroupNorm 统计不同，不能保证数值或掩膜一致。
 
 输出结构示例：
 
@@ -179,7 +179,7 @@ python -u predict.py \
 
 ### 输出及统计口径
 
-启用颜色分类后，原 `*_overlay.jpg` 改为绿叶绿色、枯黄叶黄色的叠加图，背景保持原图。`--save-color-mask` 额外保存 `extras/*_color_mask.png`，为 P 模式索引 PNG：0 背景（黑）、1 绿色（0,180,70）、2 枯黄（255,255,0）。原 `--save-mask` 仍是植物二分类掩膜；分割概率 NPY 也保持原含义，不是颜色分类概率。
+启用颜色分类后，原 `*_overlay.jpg` 改为绿叶绿色、枯黄叶黄色的叠加图，背景保持原图。`--save-color-mask` 额外保存 `color_masks/*_color_mask.png`，为 P 模式索引 PNG：0 背景（黑）、1 绿色（0,180,70）、2 枯黄（255,255,0）。`--save-mask` 的植物二分类掩膜单独保存在 `masks/`；分割概率 NPY 也保持原含义，不是颜色分类概率。
 
 统计集中在 `meta/color_metrics.csv`，每完成一张图片即原子更新，并保存在 `meta/run.json` 的逐图记录中：
 
@@ -201,3 +201,5 @@ python -u predict.py \
 颜色模型 SHA256、类别映射、阈值、分块大小、掩膜开关加入续跑配置核对。纯分割旧结果不能直接作为颜色结果跳过：请使用新输出目录，或显式 `--overwrite` 重算。颜色 CSV 只写本次运行清单中的记录；颜色阈值变更也必须重新运行。旧纯分割续跑配置保持兼容。
 
 验证：新增轻量测试覆盖前景筛选、分块一致、空掩膜、绿色概率列、异常概率、P 模式调色板、CSV 空值与原子更新。不运行 CPU 神经网络。真实颜色 pickle 的跨版本加载、scikit-image 特征执行及端到端 CUDA 联合推理仍需在用户环境验证。
+
+旧版的掩膜可能仍在 `extras/`。新版不会删除旧文件；同配置 `--resume` 时，缺少新版路径下所需掩膜的图片会重新处理。概率 NPY 仍保存在 `extras/`。
