@@ -110,9 +110,9 @@ def main(args):
             signature = dict(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
             previous = state['completed'].get(key)
             extra = output/'extras'/relative.parent
-            mask_path = extra/(relative.stem+'_mask.png')
+            mask_path = (output/'masks'/relative.parent)/(relative.stem+'_mask.png')
             prob_path = extra/(relative.stem+'_prob.npy')
-            color_path = extra/(relative.stem+'_color_mask.png')
+            color_path = (output/'color_masks'/relative.parent)/(relative.stem+'_color_mask.png')
             required = [target] + ([mask_path] if args.save_mask else []) + ([prob_path] if args.save_probabilities else [])
             if color_classifier is not None and args.save_color_mask:
                 required.append(color_path)
