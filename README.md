@@ -2,6 +2,18 @@
 
 独立的植物语义分割推理工具，以 [plant-seg-lab](https://github.com/xuanpluspro/plant-seg-lab) 为模型蓝本。不包含训练入口，不需要同时克隆训练仓库。
 
+## 导出 BiMSeg 论文子图
+
+使用与 BiMSeg 权重结构匹配的版本。对 512×512 的测试图，以下命令使用整图 FP32 推理，关闭最大连通域筛选，并保存每张图的独立预测掩膜与叠加图：
+
+```bash
+python -u predict.py --weights weights/best_inference.pth \
+  --input data/selected_test_images --output outputs/bimseg_paper \
+  --mode full --no-amp --save-mask --no-largest-component
+```
+
+预测掩膜在 `outputs/bimseg_paper/masks/` 下。二分类为 0/255，多分类保留类别索引。需要与其他模型并排展示时，使用同一批测试图，并按相同类别顺序和 GT 配色排版。对比模型可在 [nclassinference](https://github.com/xuanpluspro/nclassinference) 单独运行和出图。
+
 ## 默认行为
 
 - GPU 单图、整图推理；不缩放、不切块；默认开启 FP16 autocast。模型内原有的 FP32 特征交互保持不变。
