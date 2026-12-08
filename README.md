@@ -229,3 +229,7 @@ python predict.py --weights weights/gwfss_bimseg.pth --input "$DATA/JPEGImages" 
 ```
 
 此命令会处理整个输入目录，最终在 [nclassinference](https://github.com/xuanpluspro/nclassinference) 按测试清单筛图。将其 --bimseg-masks 指向本次输出的 masks/。按 selected.txt 取本仓库同名叠加图，和对比模型独立排版。已有相同设置下的预测可以直接复用。
+
+## 低磁盘用量：先评分再出图
+
+给论文推理命令加 `--metrics-only --gt "$DATA/SegmentationClass" --split "$DATA/ImageSets/test.txt"`，保留 `--no-largest-component` 并去掉 `--save-mask`。只生成日志、运行清单和 `meta/per_image.csv`。筛图后去掉 `--metrics-only`，用 `--split /path/to/selected.txt` 和全新的输出目录重跑入选图。

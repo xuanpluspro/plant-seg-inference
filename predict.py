@@ -43,6 +43,9 @@ def parser():
     writes = p.add_mutually_exclusive_group()
     writes.add_argument('--resume', action='store_true', help='Skip completed, unchanged inputs after checking run settings')
     writes.add_argument('--overwrite', action='store_true', help='Reprocess all inputs and replace matching outputs in the existing output directory')
+    p.add_argument('--metrics-only', action='store_true')
+    p.add_argument('--gt', type=Path, help='Indexed GT PNG directory')
+    p.add_argument('--split', type=Path, help='List of relative image stems')
     return p
 
 
@@ -57,6 +60,9 @@ def main(args):
         raise ValueError('Invalid color chunk size or threshold')
     if args.save_color_mask and not args.color_model:
         raise ValueError('--save-color-mask requires --color-model')
+    if args.metrics_only and (not args.gt or not args.split or args.color_model or
+                              args.save_mask or args.save_probabilities or args.largest_component):
+        raise ValueError('Metrics-only requires --gt --split --no-largest-component and no image export options')
     color_classifier = None
     if args.color_model:
         from inference.color_classification import (ColorClassifier, classify_foreground,
@@ -75,12 +81,25 @@ def main(args):
     args.source = args.source.resolve()
     output = (args.output or args.source.with_name(args.source.stem+'visual')).resolve()
     plan = plan_images(args.source, output)
+    if args.split:
+        ids = list(dict.fromkeys(line.strip() for line in args.split.read_text(encoding='utf-8-sig').splitlines() if line.strip()))
+        by_id = {relative.with_suffix('').as_posix(): (path, relative, target) for path, relative, target in plan}
+        if len(by_id) != len(plan) or not ids or any(key not in by_id for key in ids):
+            raise ValueError('Empty split, unknown sample ID or duplicate image stem')
+        plan = [by_id[key] for key in ids]
     config = dict(weights_sha256=sha256_file(args.weights), source=str(args.source),
                   mode=args.mode, amp=args.amp, tile_size=args.tile_size, overlap=args.overlap,
                   alpha=args.alpha, jpg_quality=args.jpg_quality, threshold=args.threshold,
                   save_mask=args.save_mask, save_probabilities=args.save_probabilities,
                   largest_component=args.largest_component, connectivity=args.connectivity,
                   upstream=json.loads((Path(__file__).parent/'UPSTREAM.json').read_text())['commit'])
+    if args.split:
+        config['split_sha256'] = sha256_file(args.split)
+    if args.metrics_only:
+        gt_root = args.gt.resolve()
+        if output == gt_root or gt_root in output.parents:
+            raise ValueError('Output must be outside GT directory')
+        config['metrics_only_gt'] = str(gt_root)
     if color_classifier is None:
         config['overlay_palette'] = 'red-foreground-v1'
     if color_classifier is not None:
@@ -108,12 +127,18 @@ def main(args):
             key = relative.as_posix()
             stat = path.stat()
             signature = dict(size=stat.st_size, mtime_ns=stat.st_mtime_ns)
+            sample = relative.with_suffix('').as_posix()
+            if args.metrics_only:
+                gt_path = gt_root / (sample + '.png')
+                signature['gt_sha256'] = sha256_file(gt_path)
             previous = state['completed'].get(key)
             extra = output/'extras'/relative.parent
             mask_path = (output/'masks'/relative.parent)/(relative.stem+'_mask.png')
             prob_path = extra/(relative.stem+'_prob.npy')
             color_path = (output/'color_masks'/relative.parent)/(relative.stem+'_color_mask.png')
             required = [target] + ([mask_path] if args.save_mask else []) + ([prob_path] if args.save_probabilities else [])
+            if args.metrics_only:
+                required = []
             if color_classifier is not None and args.save_color_mask:
                 required.append(color_path)
             if previous and previous['input'] == signature and all(p.is_file() for p in required):
@@ -137,6 +162,23 @@ def main(args):
             torch.cuda.synchronize(device)
             seconds = time.perf_counter()-start
             peak = torch.cuda.max_memory_allocated(device)/1024**3
+            if args.metrics_only:
+                with Image.open(gt_path) as target_image:
+                    gt = np.asarray(target_image).copy()
+                if gt.shape != labels.shape or not (((gt >= 0) & (gt < classes)) | (gt == 255)).all():
+                    raise ValueError(f'Expected same-size indexed GT with valid classes: {gt_path}')
+                valid = gt != 255
+                ious = []
+                for k in range(1, classes):
+                    actual, predicted = (gt == k) & valid, (labels == k) & valid
+                    union = np.count_nonzero(actual | predicted)
+                    if union:
+                        ious.append(np.count_nonzero(actual & predicted) / union)
+                state['completed'][key] = dict(input=signature, sample=sample,
+                    foreground_pixels=int(np.count_nonzero((gt > 0) & valid)),
+                    miou_foreground=float(np.mean(ious)) if ious else None)
+                atomic_json(state, manifest)
+                continue
             post_start = time.perf_counter()
             if args.largest_component:
                 labels, component_stats = keep_largest_component(labels, args.connectivity)
@@ -182,6 +224,11 @@ def main(args):
                 export_color_csv(output, state['completed'])
             logger.info('inference=%.2fs | peak=%.2f GiB | saved=%s', seconds, peak, target.name)
         with (output/'meta/per_image.csv').open('w', newline='', encoding='utf-8-sig') as stream:
+            if args.metrics_only:
+                writer = csv.DictWriter(stream, fieldnames=['sample','foreground_pixels','miou_foreground'], extrasaction='ignore')
+                writer.writeheader()
+                writer.writerows(state['completed'].values())
+                return
             fields = ['image','width','height','inference_seconds','postprocess_seconds','save_seconds','peak_allocated_gib','overlay']
             writer = csv.DictWriter(stream, fieldnames=fields)
             writer.writeheader()
