@@ -215,3 +215,13 @@ python -u predict.py \
 验证：新增轻量测试覆盖前景筛选、分块一致、空掩膜、绿色概率列、异常概率、P 模式调色板、CSV 空值与原子更新。不运行 CPU 神经网络。真实颜色 pickle 的跨版本加载、scikit-image 特征执行及端到端 CUDA 联合推理仍需在用户环境验证。
 
 旧版的掩膜可能仍在 `extras/`。新版不会删除旧文件；同配置 `--resume` 时，缺少新版路径下所需掩膜的图片会重新处理。概率 NPY 仍保存在 `extras/`。
+
+## 自动筛选论文对比样例
+
+用同一测试清单、同尺寸原始索引 GT，以及两边现有的预测掩膜运行 `select_paper_samples.py`。GWFSS 使用 `--classes 4`，RiceSEG 使用 `--classes 6`。每张图按 BiMSeg 前景 mIoU 减去该图上所提供对比模型中的最高前景 mIoU 排序。无标注前景的图不参与，GT 的 255 忽略。输出 `ranking.csv` 和优势样本名单 `selected.txt`，不复制、修改或拼接图片。
+
+```bash
+python select_paper_samples.py --split /path/to/test.txt --gt /path/to/SegmentationClass --classes 4 --bimseg outputs/bimseg/masks --baselines UNet=/path/to/unet/masks SegFormer=/path/to/segformer/masks --output outputs/gwfss_selection --top 8
+```
+
+每次使用新输出目录。对比模型路径可继续追加；名单只用于定性展示，统计表仍使用完整测试集。二分类 BiMSeg 预测为 0/255 时显式加 `--bimseg-binary-255`，GT 和对比预测仍按 0/1 索引读取。
