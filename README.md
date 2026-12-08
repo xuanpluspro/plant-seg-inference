@@ -216,12 +216,16 @@ python -u predict.py \
 
 旧版的掩膜可能仍在 `extras/`。新版不会删除旧文件；同配置 `--resume` 时，缺少新版路径下所需掩膜的图片会重新处理。概率 NPY 仍保存在 `extras/`。
 
-## 自动筛选论文对比样例
+## 双仓库论文出图（GWFSS 示例）
 
-用同一测试清单、同尺寸原始索引 GT，以及两边现有的预测掩膜运行 `select_paper_samples.py`。GWFSS 使用 `--classes 4`，RiceSEG 使用 `--classes 6`。每张图按 BiMSeg 前景 mIoU 减去该图上所提供对比模型中的最高前景 mIoU 排序。无标注前景的图不参与，GT 的 255 忽略。输出 `ranking.csv` 和优势样本名单 `selected.txt`，不复制、修改或拼接图片。
+两个仓库可放在服务器同一个父目录。原图、GT、测试清单只需放一份。以下命令里的数据、权重及输出路径按实际位置填写。
+
+本仓库只运行 BiMSeg。对于 512×512 测试图，使用整图 FP32，保存未经最大连通域筛选的掩膜：
 
 ```bash
-python select_paper_samples.py --split /path/to/test.txt --gt /path/to/SegmentationClass --classes 4 --bimseg outputs/bimseg/masks --baselines UNet=/path/to/unet/masks SegFormer=/path/to/segformer/masks --output outputs/gwfss_selection --top 8
+DATA=/path/to/GWFSSnclass
+python predict.py --weights weights/gwfss_bimseg.pth --input "$DATA/JPEGImages" \
+  --output outputs/gwfss_bimseg --mode full --no-amp --save-mask --no-largest-component
 ```
 
-每次使用新输出目录。对比模型路径可继续追加；名单只用于定性展示，统计表仍使用完整测试集。二分类 BiMSeg 预测为 0/255 时显式加 `--bimseg-binary-255`，GT 和对比预测仍按 0/1 索引读取。
+此命令会处理整个输入目录，最终在 [nclassinference](https://github.com/xuanpluspro/nclassinference) 按测试清单筛图。将其 --bimseg-masks 指向本次输出的 masks/。按 selected.txt 取本仓库同名叠加图，和对比模型独立排版。已有相同设置下的预测可以直接复用。
